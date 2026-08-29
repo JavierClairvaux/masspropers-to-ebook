@@ -10,7 +10,12 @@ import sys
 from .bible import Bible
 from .epub import SECTIONS, build_epub
 from .fetch import VERSION_1962, fetch_propers_html
-from .parse import compact_name, parse_propers_html, parse_propers_prose
+from .parse import (
+    compact_name,
+    find_introduccion,
+    parse_propers_html,
+    parse_propers_prose,
+)
 
 # Output language -> DivinumOfficium language-folder name, i.e. the value
 # missa.pl takes for lang1/lang2. Both folders exist under
@@ -207,11 +212,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_only:
         return 0
 
+    # Spanish-only: a custom "Introducción" blurb some Sunday Tempora .txt
+    # files carry, which missa.pl's Propers=1 render silently drops (see
+    # parse.find_introduccion). Looked up only for --lang es, straight off
+    # the Espanol Tempora .txt source file on disk -- never fetched, and
+    # never attempted at all for English output.
+    introduccion = find_introduccion(day.day_name) if args.lang == "es" else None
+
     bible = Bible.for_lang(args.lang)
     latin_bible = Bible.for_lang("la") if latin_sections else None
     build_epub(
         day, args.date, bible, out, args.lang,
         latin_bible=latin_bible, latin_sections=latin_sections,
+        introduccion=introduccion,
     )
     print(f"Wrote {out}")
     return 0

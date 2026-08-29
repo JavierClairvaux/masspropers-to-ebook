@@ -202,6 +202,7 @@ def build_epub(
     lang: str = "es",
     latin_bible: Bible | None = None,
     latin_sections: set[str] | None = None,
+    introduccion: str | None = None,
 ) -> str:
     """Write the EPUB for *day* to *out_path* and return the path.
 
@@ -212,6 +213,12 @@ def build_epub(
     by the translation, under the same heading. Both default to "no Latin
     anywhere" (existing behaviour) so callers that don't pass them are
     unaffected.
+
+    *introduccion* is the custom Spanish "Introducción" blurb some Sundays
+    have (see parse.find_introduccion) -- when set and *lang* is "es" it
+    becomes its own chapter right before the Introito. Anything else
+    (English output, or no blurb found) leaves output byte-identical to
+    before this parameter existed.
     """
     latin_sections = latin_sections or set()
     s = _STRINGS[lang]
@@ -233,6 +240,18 @@ def build_epub(
     tp += s["colophon"].format(bible_credit=s["bible_credit"])
     tp += "</body>\n</html>\n"
     chapters.append(("title.xhtml", escape(title), tp))
+
+    # Custom "Introducción" blurb, Spanish output only (see build_epub's
+    # docstring and parse.find_introduccion for why this doesn't come
+    # through the normal section list). Placed right after the title page,
+    # i.e. before the Introito chapter the day.sections loop below emits.
+    if introduccion and lang == "es":
+        intro_title = "Introducción"
+        x = _XHTML_HEAD.format(title=escape(intro_title))
+        x += f"<h2>{escape(intro_title)}</h2>\n"
+        x += f'<p class="passage">{escape(introduccion)}</p>\n'
+        x += "</body>\n</html>\n"
+        chapters.append(("intro.xhtml", escape(intro_title), x))
 
     for i, section in enumerate(day.sections, 1):
         disp = _section_display(section.name, lang)

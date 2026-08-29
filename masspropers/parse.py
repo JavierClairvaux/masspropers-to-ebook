@@ -21,7 +21,9 @@ candidate is classified with the citation grammar:
 
 from __future__ import annotations
 
+import functools
 import html as _html
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -32,6 +34,7 @@ from .citations import (
     looks_like_citation,
     parse_citation,
 )
+from .fetch import PROJECT_ROOT
 
 # The FONT color is the liturgical colour of the day and may be absent
 # entirely on white-vestment days (renders as '<FONT >').
@@ -279,6 +282,107 @@ def parse_propers_prose(body: str) -> dict[str, str]:
         if text:
             prose[name] = text
     return prose
+
+
+# --- Custom "Introducción" blurb (Spanish output only) ----------------------
+#
+# A prior project phase added an original short Spanish summary of each
+# Sunday's theme as a `[Introduccion]` section inside the 52 Sunday Tempora
+# .txt source files under .../Espanol/Tempora/. This bracket is NOT part of
+# DivinumOfficium's own liturgical data model: missa.pl's Propers=1 render
+# path (used to fetch the page parsed above) substitutes a HARDCODED Ordo
+# template (Latin/Ordo/Propers.txt) listing only the fixed liturgical parts
+# (Introitus, Oratio, Lectio, ...), so a `[Introduccion]` bracket in the
+# source file is silently dropped no matter what it contains -- it can never
+# appear in the fetched HTML. The functions below read it straight off the
+# Espanol Tempora .txt file on disk instead, bypassing missa.pl entirely for
+# just this one piece of content.
+
+_TEMPORA_LATIN_DIR = os.path.join(
+    PROJECT_ROOT, "divinum-officium", "web", "www", "missa", "Latin", "Tempora"
+)
+_TEMPORA_ES_DIR = os.path.join(
+    PROJECT_ROOT, "divinum-officium", "web", "www", "missa", "Espanol", "Tempora"
+)
+
+
+def _read_txt_section(text: str, name: str) -> str | None:
+    """Extract a `[name]` section's body from a DivinumOfficium .txt source
+    file: the bracketed header on its own line, up to the next `[...]`
+    header or EOF. Same section shape as the HTML parsing above (a labelled
+    block followed by its content), just applied to the plain-text source
+    files themselves instead of the rendered HTML page. Returns None if the
+    section is absent or empty.
+    """
+    m = re.search(
+        rf"^\[{re.escape(name)}\][ \t]*\n(.*?)(?=^\[[^\]]*\][ \t]*$|\Z)",
+        text, re.M | re.S,
+    )
+    if not m:
+        return None
+    body = m.group(1).strip()
+    return body or None
+
+
+@functools.lru_cache(maxsize=1)
+def _officium_table() -> dict[str, str]:
+    """Map every Latin Tempora file's `[Officium]` text -> its basename
+    (e.g. 'Dominica XXI Post Pentecosten' -> 'Pent21-0').
+
+    Built dynamically by scanning .../Latin/Tempora/*-0.txt so it stays
+    correct if files are ever added/renamed, rather than a static list baked
+    in here. Only the '-0.txt' (Sunday) file per week is scanned, matching
+    where the custom Introduccion content actually lives.
+    """
+    table: dict[str, str] = {}
+    if not os.path.isdir(_TEMPORA_LATIN_DIR):
+        return table
+    for fname in sorted(os.listdir(_TEMPORA_LATIN_DIR)):
+        if not fname.endswith("-0.txt"):
+            continue
+        path = os.path.join(_TEMPORA_LATIN_DIR, fname)
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            continue
+        officium = _read_txt_section(text, "Officium")
+        if officium:
+            table[officium] = fname[: -len(".txt")]
+    return table
+
+
+def find_introduccion(day_name: str) -> str | None:
+    """Return this day's custom Spanish "Introducción" blurb, or None.
+
+    *day_name* is the day name as resolved from the Latin-language missa.pl
+    page (DayPropers.day_name), e.g. 'Dominica XXI Post Pentecosten IV.
+    Octobris'. This is verified to always *start with* the exact
+    `[Officium]` text of the corresponding Latin Tempora file (here,
+    'Dominica XXI Post Pentecosten', from Pent21-0.txt) -- so each Officium
+    string in _officium_table() is tried as a prefix of *day_name*, and the
+    longest match wins (guards against one Sunday's Officium text being a
+    prefix of another's, unlikely but cheap to guard). Ferias and Sancti
+    days have day names that don't start with any Sunday's Officium text, so
+    they correctly get no match here.
+
+    Never raises: a day with no match (not a Sunday, or a Sunday this custom
+    content hasn't been written for) simply gets no introduction, same as a
+    Tempora file that exists but has no `[Introduccion]` section.
+    """
+    best_officium, best_id = "", None
+    for officium, tempora_id in _officium_table().items():
+        if day_name.startswith(officium) and len(officium) > len(best_officium):
+            best_officium, best_id = officium, tempora_id
+    if best_id is None:
+        return None
+    es_path = os.path.join(_TEMPORA_ES_DIR, f"{best_id}.txt")
+    try:
+        with open(es_path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return None
+    return _read_txt_section(text, "Introduccion")
 
 
 # Ordered (pattern, season) checks against day_name/rank text. Order matters:
