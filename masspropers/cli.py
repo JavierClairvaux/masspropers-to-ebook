@@ -111,6 +111,11 @@ def main(argv: list[str] | None = None) -> int:
         help="local: run the checked-out DivinumOfficium Perl CGI (default); "
         "remote: query divinumofficium.com (may be blocked by Cloudflare)",
     )
+    ap.add_argument(
+        "--mass", type=int, choices=(1, 2, 3), default=1,
+        help="which Mass, on days that have several: Christmas is 1 = "
+        "midnight (default), 2 = dawn, 3 = day. Ignored on days with one Mass.",
+    )
     ap.add_argument("--no-cache", action="store_true", help="ignore the fetch cache")
     ap.add_argument(
         "--force", action="store_true",
@@ -135,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     body = fetch_propers_html(
-        args.date, VERSION_1962, backend=args.source, use_cache=not args.no_cache
+        args.date, VERSION_1962, backend=args.source,
+        use_cache=not args.no_cache, mass=args.mass,
     )
     day = parse_propers_html(body, args.lang)
     print(f"{args.date.isoformat()}  ->  {day.day_name}"
@@ -167,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         do_lang = DO_LANG[args.lang]
         vern_body = fetch_propers_html(
             args.date, VERSION_1962, backend=args.source,
-            use_cache=not args.no_cache, lang=do_lang,
+            use_cache=not args.no_cache, lang=do_lang, mass=args.mass,
         )
         prose = parse_propers_prose(vern_body)
         section_names = SECTIONS[args.lang]
@@ -224,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     build_epub(
         day, args.date, bible, out, args.lang,
         latin_bible=latin_bible, latin_sections=latin_sections,
-        introduccion=introduccion,
+        introduccion=introduccion, mass=args.mass,
     )
     print(f"Wrote {out}")
     return 0

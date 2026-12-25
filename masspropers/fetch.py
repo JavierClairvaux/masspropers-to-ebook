@@ -40,7 +40,9 @@ POLITE_DELAY = 2.0  # seconds between remote requests
 _last_remote_fetch = 0.0
 
 
-def _query_string(date: _dt.date, version: str, lang: str = "Latin") -> str:
+def _query_string(
+    date: _dt.date, version: str, lang: str = "Latin", mass: int = 1
+) -> str:
     """Build the missa.pl query string for a propers-only, single-column page.
 
     Empirically determined parameter set (see README):
@@ -56,6 +58,10 @@ def _query_string(date: _dt.date, version: str, lang: str = "Latin") -> str:
     get DivinumOfficium's own Spanish prose instead, used for the
     non-scriptural propers (Oratio/Secreta/Postcommunio) that have no
     Scripture citation to look up in SpaPlatense.
+
+    *mass* picks one of several Masses on days that have them (Christmas:
+    1 = midnight, 2 = dawn, 3 = day). missa.pl already defaults to 1, and
+    ignores a number the day has no Mass for.
     """
     params = {
         "date": date.strftime("%m-%d-%Y"),
@@ -66,20 +72,28 @@ def _query_string(date: _dt.date, version: str, lang: str = "Latin") -> str:
         "content": "1",
         "Propers": "1",
     }
+    if mass != 1:
+        params["missanumber"] = str(mass)
     return urllib.parse.urlencode(params)
 
 
-def _cache_path(date: _dt.date, version: str, backend: str, lang: str = "Latin") -> str:
+def _cache_path(
+    date: _dt.date, version: str, backend: str, lang: str = "Latin", mass: int = 1
+) -> str:
     slug = version.replace(" ", "_").replace("-", "").replace("__", "_")
     lang_suffix = "" if lang == "Latin" else f"_{lang}"
+    mass_suffix = "" if mass == 1 else f"_m{mass}"
     return os.path.join(
-        CACHE_DIR, f"{date.isoformat()}_{slug}_{backend}{lang_suffix}.html"
+        CACHE_DIR,
+        f"{date.isoformat()}_{slug}_{backend}{lang_suffix}{mass_suffix}.html",
     )
 
 
-def _fetch_local(date: _dt.date, version: str, lang: str = "Latin") -> str:
+def _fetch_local(
+    date: _dt.date, version: str, lang: str = "Latin", mass: int = 1
+) -> str:
     env = dict(os.environ)
-    env["QUERY_STRING"] = _query_string(date, version, lang)
+    env["QUERY_STRING"] = _query_string(date, version, lang, mass)
     env["REQUEST_METHOD"] = "GET"
     # missa.pl relies on FindBin, so run it from its own directory.
     proc = subprocess.run(
@@ -102,12 +116,14 @@ def _fetch_local(date: _dt.date, version: str, lang: str = "Latin") -> str:
     return body
 
 
-def _fetch_remote(date: _dt.date, version: str, lang: str = "Latin") -> str:
+def _fetch_remote(
+    date: _dt.date, version: str, lang: str = "Latin", mass: int = 1
+) -> str:
     global _last_remote_fetch
     wait = POLITE_DELAY - (time.monotonic() - _last_remote_fetch)
     if wait > 0:
         time.sleep(wait)
-    url = f"{REMOTE_BASE}?{_query_string(date, version, lang)}"
+    url = f"{REMOTE_BASE}?{_query_string(date, version, lang, mass)}"
     req = urllib.request.Request(
         url, headers={"User-Agent": "mass-propers-epub/1.0 (polite; cached)"}
     )
@@ -128,16 +144,17 @@ def fetch_propers_html(
     backend: str = "local",
     use_cache: bool = True,
     lang: str = "Latin",
+    mass: int = 1,
 ) -> str:
     """Return the propers-only HTML page for *date*, using the cache if possible."""
-    path = _cache_path(date, version, backend, lang)
+    path = _cache_path(date, version, backend, lang, mass)
     if use_cache and os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             return f.read()
     if backend == "local":
-        body = _fetch_local(date, version, lang)
+        body = _fetch_local(date, version, lang, mass)
     elif backend == "remote":
-        body = _fetch_remote(date, version, lang)
+        body = _fetch_remote(date, version, lang, mass)
     else:
         raise ValueError(f"unknown backend {backend!r}")
     os.makedirs(CACHE_DIR, exist_ok=True)

@@ -203,6 +203,7 @@ def build_epub(
     latin_bible: Bible | None = None,
     latin_sections: set[str] | None = None,
     introduccion: str | None = None,
+    mass: int = 1,
 ) -> str:
     """Write the EPUB for *day* to *out_path* and return the path.
 
@@ -226,7 +227,9 @@ def build_epub(
     # below still shows the full Latin day name for readers.
     short = compact_name(day.day_name, day.rank, lang).upper().replace("-", " ")
     title = f"[{lang.upper()}] {short} ({date.isoformat()})"
-    book_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"mass-propers/{date.isoformat()}"))
+    # Mass 1 keeps the original date-only ID, so existing books are unaffected.
+    id_path = f"mass-propers/{date.isoformat()}" + (f"/{mass}" if mass != 1 else "")
+    book_id = str(uuid.uuid5(uuid.NAMESPACE_URL, id_path))
     season = classify_season(day.day_name, day.rank)
 
     chapters: list[tuple[str, str, str]] = []  # (file name, toc label, xhtml)

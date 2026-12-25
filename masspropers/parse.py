@@ -430,6 +430,18 @@ _SEASON_SLUG: dict[str, dict[str, str]] = {
     "Tempus post Pentecosten": {"es": "postpentecostes", "en": "postpentecost"},
 }
 
+# The three Christmas Masses, by the start of their rendered day names. Named
+# explicitly because they would all slug to 'x-navidad' -- as does the Sunday
+# in the Octave, whose cron run would then skip on the "already exists" check.
+_CHRISTMAS_SLUG: dict[str, dict[str, str]] = {
+    "In Nativitate Domini in nocte": {
+        "es": "navidad-noche", "en": "christmas-midnight"},
+    "In Nativitatis Domini in aurora": {
+        "es": "navidad-aurora", "en": "christmas-dawn"},
+    "In die Nativitatis Domini": {
+        "es": "navidad-dia", "en": "christmas-day"},
+}
+
 _ROMAN_RE = re.compile(r"\b([IVXLCDM]+)\b")
 
 
@@ -462,6 +474,9 @@ def compact_name(day_name: str, rank: str, lang: str = "es") -> str:
     Heuristic over the rendered day name, same caveat as classify_season() —
     verify unusual/new day names by testing rather than assuming this is exact.
     """
+    for prefix, slugs in _CHRISTMAS_SLUG.items():
+        if day_name.startswith(prefix):
+            return slugs[lang]
     season = classify_season(day_name, rank)
     if season == "Sanctorale":
         # Skip title abbreviations (S., Ss., In, etc.) and short connectors

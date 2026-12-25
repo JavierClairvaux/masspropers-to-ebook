@@ -177,6 +177,11 @@ CORRECTIONS: dict[str, str] = {
     "Dan 5:58": "Dan 3:58",
     # 'Omnia quae fecisti' introit = Dan 3:31, 29, 35 (19th Sun. after Pent.)
     "Dan 3:31; 31:29; 31:35": "Dan 3:31; 3:29; 3:35",
+    # 'Lux fulgebit hodie super nos' introit = Isa 9:2, 6 (Christmas, Mass at
+    # Dawn). Right verses, but the 'et' isn't in the citation grammar, so the
+    # antiphon was silently classified as a label and dropped.
+    "Is 9:2 et 6.": "Isa 9:2; 9:6",
+    "Is 9:2 et 6": "Isa 9:2; 9:6",
 }
 
 
@@ -295,7 +300,8 @@ _CITATION_RE = re.compile(
 
 
 def looks_like_citation(text: str) -> bool:
-    return bool(_CITATION_RE.match(text.strip()))
+    text = text.strip()
+    return bool(_CITATION_RE.match(CORRECTIONS.get(text, text)))
 
 
 def parse_citation(text: str, lang: str = "es") -> Citation:

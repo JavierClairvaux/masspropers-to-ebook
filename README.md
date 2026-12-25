@@ -51,6 +51,12 @@ python3 -m masspropers.cli 2026-06-07 --latin
 python3 -m masspropers.cli 2026-06-07 --latin=introit,evangelium
 ```
 
+### `--mass`: days with several Masses
+
+Christmas has three: `--mass 1` = midnight (default), `2` = dawn, `3` = day.
+Each gets its own filename (`es-navidad-noche`, `es-navidad-aurora`,
+`es-navidad-dia`). The number is ignored on days with a single Mass.
+
 ### `--latin`: bilingual sections
 
 Off by default (unchanged output). Bare `--latin` prints the Vulgate text
@@ -305,7 +311,7 @@ midnight Mass — plus a full sweep of every day of 2026.
 * **The DivinumOfficium engine is the source of truth** for the calendar; the
   tool renders whatever Mass `missa.pl` serves for the date. On days with
   several Masses (Christmas, All Souls) that is the *first* Mass (in nocte /
-  ad primam Missam); other Masses of the day are not fetched.
+  ad primam Missam) unless `--mass 2` or `--mass 3` is given.
 * The Propers-only Ordo interleaves Ember-day lessons inside the `Oratio`
   block, so those citations are attributed to that section heading; nothing
   is lost, only the label is coarse.
