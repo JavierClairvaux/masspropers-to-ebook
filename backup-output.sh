@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# Rsyncs the masspropers-to-ebook output directory over the tailnet to both
-# encrypted disks on cabfam-ser (/mnt/backup1 and /mnt/backup2), instead of
-# a local disk on this box.
+# Rsyncs the masspropers-to-ebook output directory to both encrypted disks on
+# this box (media-backup): /mnt/backup1 and /mnt/backup2.
 #
-# Requires: passwordless SSH (key-based) from media-backup to
-# jca14@cabfam-ser for this cron job to run non-interactively.
+# Requires: both LUKS disks unlocked and mounted, and this user able to write
+# to both mount points.
 set -euo pipefail
 
 REPO_DIR="/home/javier14/Projects/masspropers-to-ebook"
 OUTPUT_SRC="${REPO_DIR}/output"
 LOG_TAG="masspropers-backup"
 
-REMOTE_USER="jca14"
-REMOTE_HOST="cabfam-ser"
-REMOTE_TARGETS=("/mnt/backup1" "/mnt/backup2")
+BACKUP_TARGETS=("/mnt/backup1" "/mnt/backup2")
 
 log() {
     logger -t "$LOG_TAG" "$*"
-    echo "$*"
+    echo "[$(date -Is)] $*"
 }
 
 if [ ! -d "$OUTPUT_SRC" ]; then
@@ -25,25 +22,34 @@ if [ ! -d "$OUTPUT_SRC" ]; then
     exit 1
 fi
 
-# Confirm cabfam-ser is reachable over the tailnet before doing any work
-if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "${REMOTE_USER}@${REMOTE_HOST}" true; then
-    log "ERROR: cannot reach ${REMOTE_USER}@${REMOTE_HOST} over ssh, aborting backup"
-    exit 1
-fi
-
-for TARGET in "${REMOTE_TARGETS[@]}"; do
-    REMOTE_DEST="${TARGET}/masspropers-output"
-
-    log "ensuring remote dir exists on ${REMOTE_HOST}:${REMOTE_DEST}"
-    ssh "${REMOTE_USER}@${REMOTE_HOST}" "mkdir -p '${REMOTE_DEST}'"
-
-    log "starting output rsync to ${REMOTE_HOST}:${REMOTE_DEST}"
-    if rsync -a --delete -e ssh "$OUTPUT_SRC"/ "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DEST}"/; then
-        log "output rsync to ${TARGET} succeeded"
-    else
-        log "ERROR: output rsync to ${TARGET} failed"
+# Refuse to run unless every target is a real mount point and writable,
+# so a locked or missing disk can't make us write to the root filesystem.
+for TARGET in "${BACKUP_TARGETS[@]}"; do
+    if ! mountpoint -q "$TARGET"; then
+        log "ERROR: ${TARGET} is not mounted, aborting backup"
+        exit 1
+    fi
+    if [ ! -w "$TARGET" ]; then
+        log "ERROR: ${TARGET} is not writable by $(id -un), aborting backup"
         exit 1
     fi
 done
 
+FAILED=0
+for TARGET in "${BACKUP_TARGETS[@]}"; do
+    DEST="${TARGET}/masspropers-output"
+
+    log "starting output rsync to ${DEST}"
+    if mkdir -p "$DEST" && rsync -a --delete "$OUTPUT_SRC"/ "$DEST"/; then
+        log "output rsync to ${TARGET} succeeded"
+    else
+        log "ERROR: output rsync to ${TARGET} failed"
+        FAILED=1
+    fi
+done
+
+if [ "$FAILED" -ne 0 ]; then
+    log "backup finished with errors"
+    exit 1
+fi
 log "backup complete"
